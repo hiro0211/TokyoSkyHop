@@ -45,13 +45,14 @@ function MenuScreen() {
           <Text style={menuStyles.buttonDesc}>リングをくぐってスコアを稼ごう</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        {/* Time Attack モード - 現在開発中のためコメントアウト */}
+        {/* <TouchableOpacity
           style={menuStyles.button}
           onPress={() => handleStart('timeattack')}
         >
           <Text style={menuStyles.buttonText}>Time Attack</Text>
           <Text style={menuStyles.buttonDesc}>タイムアタックに挑戦</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
       </View>
     </View>
   );
