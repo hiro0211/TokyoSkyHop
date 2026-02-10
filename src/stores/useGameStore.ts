@@ -4,7 +4,7 @@
  */
 
 import { create } from 'zustand';
-import type { GameStatus, MissionType, ChallengeDifficulty } from '../utils/types';
+import type { GameStatus, MissionType, ChallengeDifficulty, NearMissLevel } from '../utils/types';
 import { GAME } from '../utils/constants';
 import { getDifficultyForScore, getRingChallengeConfig } from '../utils/difficulty';
 import type { DifficultyParams } from '../utils/difficulty';
@@ -36,8 +36,8 @@ interface GameState {
   passedRings: Set<string>;
   /** リング総数 */
   totalRings: number;
-  /** ニアミスフラグ（HUD表示用、一定時間で消える） */
-  nearMissFlash: boolean;
+  /** ニアミスレベル（HUD表示用、一定時間で消える） */
+  nearMissLevel: NearMissLevel | null;
   /** ビル衝突フラグ */
   crashed: boolean;
   /** 現在の難易度ラベル */
@@ -52,6 +52,14 @@ interface GameState {
   cleared: boolean;
   /** 選択中のチャレンジ難易度 */
   selectedChallengeLevel: ChallengeDifficulty | null;
+  /** コンボロスト表示フラグ */
+  comboLostFlash: boolean;
+  /** コンボロスト時の失ったコンボ数 */
+  comboLostCount: number;
+  /** コンボマスターボーナスタイマー */
+  comboMasterTimer: number;
+  /** 現在のエリア名 */
+  currentArea: string;
 
   startGame: (missionType: MissionType, timeLimit?: number) => void;
   pauseGame: () => void;
@@ -61,13 +69,15 @@ interface GameState {
   addScore: (points: number) => void;
   updateTime: (delta: number) => void;
   passRing: (ringId: string) => void;
-  triggerNearMiss: () => void;
+  triggerNearMiss: (level: NearMissLevel) => void;
   clearNearMissFlash: () => void;
   clearSpeedBoostFlash: () => void;
+  clearComboLostFlash: () => void;
   setManualBoost: (boost: number) => void;
   setCurrentSpeed: (speed: number) => void;
   setCrashed: () => void;
   setTotalRings: (count: number) => void;
+  setCurrentArea: (area: string) => void;
   selectRingChallenge: () => void;
   startRingChallenge: (level: ChallengeDifficulty) => void;
   reset: () => void;
@@ -87,17 +97,27 @@ const initialState = {
   currentSpeed: 0,
   passedRings: new Set<string>(),
   totalRings: 0,
-  nearMissFlash: false,
+  nearMissLevel: null as NearMissLevel | null,
   speedBoostFlash: false,
-  manualBoost: 0.5,
-  currentSpeed: 0,
   crashed: false,
   difficultyLabel: 'EASY',
   fixedDifficulty: null as DifficultyParams | null,
   maxChunks: null as number | null,
   cleared: false,
   selectedChallengeLevel: null as ChallengeDifficulty | null,
+  comboLostFlash: false,
+  comboLostCount: 0,
+  comboMasterTimer: 0,
+  currentArea: 'SHIBUYA',
 };
+
+/** コンボ数に応じた動的コンボタイマーを計算 */
+function getComboTimeout(comboCount: number): number {
+  return Math.max(
+    GAME.COMBO_TIMEOUT_MIN,
+    GAME.COMBO_TIMEOUT_BASE - comboCount * GAME.COMBO_TIMEOUT_DECAY
+  );
+}
 
 export const useGameStore = create<GameState>((set, get) => ({
   ...initialState,
@@ -115,10 +135,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       comboTimer: 0,
       speedBoostLevel: 0,
       passedRings: new Set<string>(),
-      nearMissFlash: false,
+      nearMissLevel: null,
       speedBoostFlash: false,
       crashed: false,
       difficultyLabel: 'EASY',
+      comboLostFlash: false,
+      comboLostCount: 0,
+      comboMasterTimer: 0,
+      currentArea: 'SHIBUYA',
     });
   },
 
@@ -142,7 +166,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set((state) => ({ score: state.score + points })),
 
   updateTime: (delta) => {
-    const { hasTimeLimit, timeRemaining, status, comboTimer, comboCount } = get();
+    const { hasTimeLimit, timeRemaining, status, comboTimer, comboCount, comboMasterTimer, score, comboMultiplier, fixedDifficulty } = get();
     if (status !== 'playing') return;
 
     // フリーフライトではタイマーを加算（経過時間表示用）
@@ -162,10 +186,32 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (comboCount > 0 && comboTimer > 0) {
       const newComboTimer = comboTimer - delta;
       if (newComboTimer <= 0) {
-        // コンボリセット（スピードブーストは維持）
-        set({ comboCount: 0, comboMultiplier: 1, comboTimer: 0 });
+        // コンボリセット（スピードブーストは維持）+ コンボロスト表示
+        set({
+          comboCount: 0,
+          comboMultiplier: 1,
+          comboTimer: 0,
+          comboLostFlash: comboCount > 1,
+          comboLostCount: comboCount,
+          comboMasterTimer: 0,
+        });
       } else {
         set({ comboTimer: newComboTimer });
+      }
+    }
+
+    // コンボマスターボーナス判定（20コンボ以上維持で5秒ごと）
+    if (comboCount >= GAME.COMBO_MASTER_THRESHOLD) {
+      const newMasterTimer = comboMasterTimer + delta;
+      if (newMasterTimer >= GAME.COMBO_MASTER_INTERVAL) {
+        const newScore = score + GAME.COMBO_MASTER_BONUS;
+        set({
+          score: newScore,
+          comboMasterTimer: newMasterTimer - GAME.COMBO_MASTER_INTERVAL,
+          difficultyLabel: fixedDifficulty ? fixedDifficulty.label : getDifficultyForScore(newScore).label,
+        });
+      } else {
+        set({ comboMasterTimer: newMasterTimer });
       }
     }
   },
@@ -178,7 +224,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     newPassed.add(ringId);
 
     const newCombo = comboCount + 1;
-    const newMultiplier = Math.min(newCombo, GAME.MAX_COMBO_MULTIPLIER);
+    // コンボ倍率は無制限
+    const newMultiplier = newCombo;
     const points = GAME.RING_SCORE * newMultiplier;
     const newScore = score + points;
 
@@ -190,6 +237,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       boostFlash = true;
     }
 
+    // 動的コンボタイマー（コンボが増えるほど短くなる）
+    const comboTimeout = getComboTimeout(newCombo);
+
     // リングチャレンジ勝利判定
     const isVictory = missionType === 'ring' && totalRings > 0 && newPassed.size >= totalRings;
 
@@ -197,7 +247,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       passedRings: newPassed,
       comboCount: newCombo,
       comboMultiplier: newMultiplier,
-      comboTimer: GAME.COMBO_TIMEOUT,
+      comboTimer: comboTimeout,
       score: newScore,
       speedBoostLevel: newSpeedBoostLevel,
       speedBoostFlash: boostFlash,
@@ -206,20 +256,22 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
   },
 
-  triggerNearMiss: () => {
+  triggerNearMiss: (level: NearMissLevel) => {
     const { score, comboMultiplier, fixedDifficulty } = get();
-    const points = GAME.NEAR_MISS_SCORE * comboMultiplier;
+    const points = (GAME.NEAR_MISS_SCORES[level] ?? 50) * comboMultiplier;
     const newScore = score + points;
     set({
       score: newScore,
-      nearMissFlash: true,
+      nearMissLevel: level,
       difficultyLabel: fixedDifficulty ? fixedDifficulty.label : getDifficultyForScore(newScore).label,
     });
   },
 
-  clearNearMissFlash: () => set({ nearMissFlash: false }),
+  clearNearMissFlash: () => set({ nearMissLevel: null }),
 
   clearSpeedBoostFlash: () => set({ speedBoostFlash: false }),
+
+  clearComboLostFlash: () => set({ comboLostFlash: false }),
 
   setManualBoost: (boost) => set({ manualBoost: boost }),
 
@@ -230,6 +282,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   setTotalRings: (count) => set({ totalRings: count }),
+
+  setCurrentArea: (area) => set({ currentArea: area }),
 
   selectRingChallenge: () => {
     set({ status: 'difficulty_select' });
@@ -249,7 +303,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       speedBoostLevel: 0,
       passedRings: new Set<string>(),
       totalRings: config.totalRings,
-      nearMissFlash: false,
+      nearMissLevel: null,
       speedBoostFlash: false,
       crashed: false,
       cleared: false,
@@ -257,6 +311,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       maxChunks: config.chunks,
       difficultyLabel: config.difficulty.label,
       selectedChallengeLevel: level,
+      comboLostFlash: false,
+      comboLostCount: 0,
+      comboMasterTimer: 0,
+      currentArea: 'SHIBUYA',
     });
   },
 

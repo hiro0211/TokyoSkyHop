@@ -56,6 +56,24 @@ export interface AircraftState {
   speed: number;
 }
 
+/** ニアミスのレベル（距離が近いほど高レベル） */
+export type NearMissLevel = 'near_miss' | 'close_call' | 'death_graze';
+
+/** チャンクパターン（緊張と緩和のリズム） */
+export type ChunkPattern = 'intro' | 'rising' | 'climax' | 'release';
+
+/** エリアテーマ定義 */
+export interface AreaTheme {
+  name: string;
+  buildingColors: string[];
+  accentColor: string;
+  groundColor: string;
+  skyColor: string;
+  fogColor: string;
+  fogNear: number;
+  fogFar: number;
+}
+
 /** 画質設定 */
 export type QualityPreset = 'performance' | 'balanced' | 'quality';
 

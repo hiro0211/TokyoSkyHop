@@ -1,6 +1,6 @@
 /**
  * Tokyo Sky Hop - 衝突判定フック
- * リング通過判定、ビル衝突判定、ニアミスボーナス判定を行う。
+ * リング通過判定、ビル衝突判定、段階的ニアミスボーナス判定を行う。
  * useFrameから呼ばれる純関数として実装。
  * 動的に生成されたビル・リング配列を受け取る。
  */
@@ -9,12 +9,20 @@ import { useRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { RING, BUILDING } from '../../utils/constants';
 import { useGameStore } from '../../stores/useGameStore';
+import type { NearMissLevel } from '../../utils/types';
 import type { BuildingData, RingData } from '../world/useChunkManager';
 
 // GC回避用の一時オブジェクト
 const _ringPos = new THREE.Vector3();
 const _aircraftPos = new THREE.Vector3();
 const _diff = new THREE.Vector3();
+
+/** ニアミスフラッシュ時間（レベル別） */
+const NEAR_MISS_FLASH_DURATION: Record<NearMissLevel, number> = {
+  near_miss: 0.8,
+  close_call: 1.0,
+  death_graze: 1.2,
+};
 
 /** ニアミス判定済みビルを追跡（フレームごとの重複防止） */
 interface NearMissState {
@@ -60,7 +68,7 @@ export function useCollisionDetection() {
         }
       }
 
-      // --- ビル衝突 & ニアミス判定 ---
+      // --- ビル衝突 & 段階的ニアミス判定 ---
       const newActiveNearMiss = new Set<string>();
 
       for (let i = 0; i < buildings.length; i++) {
@@ -91,13 +99,22 @@ export function useCollisionDetection() {
           return;
         }
 
-        // ニアミス判定
+        // 段階的ニアミス判定（近い順にチェック）
         if (closestDist < BUILDING.NEAR_MISS_DISTANCE && closestDist >= BUILDING.COLLISION_DISTANCE) {
+          let level: NearMissLevel;
+          if (closestDist < BUILDING.DEATH_GRAZE_DISTANCE) {
+            level = 'death_graze';
+          } else if (closestDist < BUILDING.CLOSE_CALL_DISTANCE) {
+            level = 'close_call';
+          } else {
+            level = 'near_miss';
+          }
+
           newActiveNearMiss.add(b.id);
           // 新規ニアミスの場合のみボーナス
           if (!nmState.activeNearMiss.has(b.id)) {
-            store.triggerNearMiss();
-            nmState.flashTimer = 0.8;
+            store.triggerNearMiss(level);
+            nmState.flashTimer = NEAR_MISS_FLASH_DURATION[level];
           }
         }
       }
