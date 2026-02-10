@@ -65,13 +65,20 @@ export function useFlightControls(): FlightControlsResult {
     const input = inputRef.current;
     const state = stateRef.current;
 
-    // --- コンボによる速度ブースト ---
-    const targetSpeed = Math.min(
-      AIRCRAFT.BASE_SPEED + gameState.comboCount * AIRCRAFT.COMBO_SPEED_BOOST,
-      AIRCRAFT.MAX_SPEED
-    );
+    // --- スピード計算：コンボブースト + マニュアルブースト ---
+    // コンボによる最低速度の底上げ
+    const comboBaseSpeed = AIRCRAFT.BASE_SPEED + gameState.speedBoostLevel * AIRCRAFT.COMBO_SPEED_BOOST;
+    
+    // マニュアルブーストによる速度範囲（最低速度～最大速度）
+    const minSpeed = Math.min(comboBaseSpeed, AIRCRAFT.MAX_SPEED);
+    const speedRange = AIRCRAFT.MAX_SPEED - minSpeed;
+    const targetSpeed = minSpeed + speedRange * gameState.manualBoost;
+    
     const speedSmooth = 1 - Math.exp(-2.0 * clampedDelta);
     state.speed = THREE.MathUtils.lerp(state.speed, targetSpeed, speedSmooth);
+    
+    // 現在の速度をストアに反映（HUD表示用）
+    gameState.setCurrentSpeed(state.speed);
 
     // --- 回転の更新（H-2: フレームレート独立の指数減衰） ---
     const pitchSmooth = 1 - Math.exp(-3.0 * clampedDelta);

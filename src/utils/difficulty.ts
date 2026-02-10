@@ -24,45 +24,79 @@ interface DifficultyEntry extends DifficultyParams {
 export const DIFFICULTY_TABLE: readonly DifficultyEntry[] = [
   {
     minScore: 5000,
-    buildingsPerChunk: 12,
-    ringsPerChunk: 4,
-    obstacleSpeedMultiplier: 2.0,
-    buildingDensityMultiplier: 2.0,
+    buildingsPerChunk: 20,
+    ringsPerChunk: 5,
+    obstacleSpeedMultiplier: 2.2,
+    buildingDensityMultiplier: 2.5,
     label: 'INSANE',
   },
   {
     minScore: 3000,
-    buildingsPerChunk: 10,
+    buildingsPerChunk: 16,
     ringsPerChunk: 4,
-    obstacleSpeedMultiplier: 1.8,
-    buildingDensityMultiplier: 1.8,
+    obstacleSpeedMultiplier: 2.0,
+    buildingDensityMultiplier: 2.2,
     label: 'EXTREME',
   },
   {
     minScore: 1500,
-    buildingsPerChunk: 8,
-    ringsPerChunk: 3,
-    obstacleSpeedMultiplier: 1.5,
-    buildingDensityMultiplier: 1.5,
+    buildingsPerChunk: 14,
+    ringsPerChunk: 4,
+    obstacleSpeedMultiplier: 1.7,
+    buildingDensityMultiplier: 1.8,
     label: 'HARD',
   },
   {
     minScore: 500,
-    buildingsPerChunk: 6,
+    buildingsPerChunk: 12,
     ringsPerChunk: 3,
-    obstacleSpeedMultiplier: 1.2,
-    buildingDensityMultiplier: 1.2,
+    obstacleSpeedMultiplier: 1.4,
+    buildingDensityMultiplier: 1.5,
     label: 'NORMAL',
   },
   {
     minScore: 0,
-    buildingsPerChunk: 4,
+    buildingsPerChunk: 6,
     ringsPerChunk: 2,
     obstacleSpeedMultiplier: 1.0,
     buildingDensityMultiplier: 1.0,
     label: 'EASY',
   },
 ] as const;
+
+/** リングチャレンジ用の設定 */
+export interface RingChallengeConfig {
+  chunks: number;
+  difficulty: DifficultyParams;
+  totalRings: number;
+}
+
+export const RING_CHALLENGE_CONFIG: Record<string, RingChallengeConfig> = {
+  EASY: {
+    chunks: 5,
+    difficulty: { buildingsPerChunk: 6, ringsPerChunk: 2, obstacleSpeedMultiplier: 1.0, buildingDensityMultiplier: 1.0, label: 'EASY' },
+    totalRings: 10,
+  },
+  NORMAL: {
+    chunks: 6,
+    difficulty: { buildingsPerChunk: 12, ringsPerChunk: 3, obstacleSpeedMultiplier: 1.4, buildingDensityMultiplier: 1.5, label: 'NORMAL' },
+    totalRings: 18,
+  },
+  HARD: {
+    chunks: 7,
+    difficulty: { buildingsPerChunk: 14, ringsPerChunk: 4, obstacleSpeedMultiplier: 1.7, buildingDensityMultiplier: 1.8, label: 'HARD' },
+    totalRings: 28,
+  },
+  INSANE: {
+    chunks: 8,
+    difficulty: { buildingsPerChunk: 20, ringsPerChunk: 5, obstacleSpeedMultiplier: 2.2, buildingDensityMultiplier: 2.5, label: 'INSANE' },
+    totalRings: 40,
+  },
+};
+
+export function getRingChallengeConfig(level: string): RingChallengeConfig {
+  return RING_CHALLENGE_CONFIG[level] ?? RING_CHALLENGE_CONFIG['EASY'];
+}
 
 /** スコアに応じた難易度パラメータを返す */
 export function getDifficultyForScore(score: number): DifficultyParams {

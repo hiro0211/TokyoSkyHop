@@ -53,25 +53,36 @@ function randRange(rng: () => number, min: number, max: number): number {
 
 function generateChunk(chunkIndex: number, score: number): ChunkData {
   const rng = mulberry32(chunkIndex * 73856093);
-  const difficulty = getDifficultyForScore(score);
+  // リングチャレンジでは固定難易度、それ以外はスコアベース
+  const fixedDiff = useGameStore.getState().fixedDifficulty;
+  const difficulty = fixedDiff ?? getDifficultyForScore(score);
 
   // チャンクのZ範囲: [zStart, zEnd] （-Z方向に進むのでzStart > zEnd）
   const zStart = -(chunkIndex * CHUNK.SIZE);
   const zEnd = -(chunkIndex * CHUNK.SIZE + CHUNK.SIZE);
 
+  // チャンク0-1（スタート地点）は初心者に優しい配置
+  const isStartChunk = chunkIndex === 0;
+  const isEarlyChunk = chunkIndex === 1;
+  const easyMultiplier = isStartChunk ? 0.3 : isEarlyChunk ? 0.6 : 1.0;
+
   // --- ビル生成 ---
-  const buildingCount = difficulty.buildingsPerChunk;
+  const buildingCount = Math.floor(difficulty.buildingsPerChunk * easyMultiplier);
   const buildings: BuildingData[] = [];
 
   // Z方向のスペーシング（密度倍率で狭める）
-  const availableZ = CHUNK.SIZE / difficulty.buildingDensityMultiplier;
-  const halfLeft = Math.ceil(buildingCount / 2);
-  const halfRight = buildingCount - halfLeft;
+  const availableZ = CHUNK.SIZE / (difficulty.buildingDensityMultiplier * easyMultiplier);
+  
+  // 左側・右側・中央の3エリアに分配
+  // スタート/初期チャンクでは中央エリアを削除または減少
+  const leftCount = Math.ceil(buildingCount * 0.35);
+  const rightCount = Math.ceil(buildingCount * 0.35);
+  const centerCount = (isStartChunk || isEarlyChunk) ? 0 : buildingCount - leftCount - rightCount;
 
   // 左側ビル
-  for (let i = 0; i < halfLeft; i++) {
-    const zFrac = (i + 0.5) / halfLeft;
-    const z = zStart - zFrac * availableZ + randRange(rng, -10, 10);
+  for (let i = 0; i < leftCount; i++) {
+    const zFrac = (i + 0.5) / leftCount;
+    const z = zStart - zFrac * availableZ + randRange(rng, -15, 15);
     buildings.push({
       id: `c${chunkIndex}_bL${i}`,
       x: randRange(rng, CHUNK.BUILDING_X_LEFT_MIN, CHUNK.BUILDING_X_LEFT_MAX),
@@ -83,9 +94,9 @@ function generateChunk(chunkIndex: number, score: number): ChunkData {
   }
 
   // 右側ビル
-  for (let i = 0; i < halfRight; i++) {
-    const zFrac = (i + 0.5) / halfRight;
-    const z = zStart - zFrac * availableZ + randRange(rng, -10, 10);
+  for (let i = 0; i < rightCount; i++) {
+    const zFrac = (i + 0.5) / rightCount;
+    const z = zStart - zFrac * availableZ + randRange(rng, -15, 15);
     buildings.push({
       id: `c${chunkIndex}_bR${i}`,
       x: randRange(rng, CHUNK.BUILDING_X_RIGHT_MIN, CHUNK.BUILDING_X_RIGHT_MAX),
@@ -96,6 +107,57 @@ function generateChunk(chunkIndex: number, score: number): ChunkData {
     });
   }
 
+  // 中央エリアビル（回避ルートを限定）
+  for (let i = 0; i < centerCount; i++) {
+    const zFrac = (i + 0.5) / Math.max(centerCount, 1);
+    const z = zStart - zFrac * availableZ + randRange(rng, -20, 20);
+    
+    // 一部は低層ビル（低空飛行もリスクに）
+    const isLowBuilding = rng() < 0.3;
+    const heightMin = isLowBuilding ? 20 : CHUNK.BUILDING_HEIGHT_MIN - 10;
+    const heightMax = isLowBuilding ? 50 : CHUNK.BUILDING_HEIGHT_MAX + 20;
+    
+    buildings.push({
+      id: `c${chunkIndex}_bC${i}`,
+      x: randRange(rng, -35, 35),
+      z,
+      width: randRange(rng, CHUNK.BUILDING_SIZE_MIN, CHUNK.BUILDING_SIZE_MAX),
+      depth: randRange(rng, CHUNK.BUILDING_SIZE_MIN, CHUNK.BUILDING_SIZE_MAX),
+      height: randRange(rng, heightMin, heightMax),
+    });
+  }
+
+  // 追加の低層障害物（さらに密度を上げる）- スタート/初期チャンクではスキップ
+  const extraLowBuildings = (isStartChunk || isEarlyChunk) ? 0 : Math.floor(difficulty.buildingsPerChunk * 0.15);
+  for (let i = 0; i < extraLowBuildings; i++) {
+    const zFrac = (i + 0.5) / Math.max(extraLowBuildings, 1);
+    const z = zStart - zFrac * availableZ + randRange(rng, -25, 25);
+    buildings.push({
+      id: `c${chunkIndex}_bLow${i}`,
+      x: randRange(rng, -50, 50),
+      z,
+      width: randRange(rng, 6, 12),
+      depth: randRange(rng, 6, 12),
+      height: randRange(rng, 15, 35),
+    });
+  }
+
+  // 超高層タワー（高空飛行もリスクに）- スタート/初期チャンクではスキップ
+  const towerCount = (isStartChunk || isEarlyChunk) ? 0 : Math.floor(difficulty.buildingsPerChunk * 0.1);
+  for (let i = 0; i < towerCount; i++) {
+    const zFrac = (i + 0.5) / Math.max(towerCount, 1);
+    const z = zStart - zFrac * availableZ + randRange(rng, -30, 30);
+    const side = rng() < 0.5 ? -1 : 1;
+    buildings.push({
+      id: `c${chunkIndex}_bTower${i}`,
+      x: side * randRange(rng, 65, 95),
+      z,
+      width: randRange(rng, 12, 20),
+      depth: randRange(rng, 12, 20),
+      height: randRange(rng, 150, 200),
+    });
+  }
+
   // --- リング生成 ---
   const ringCount = difficulty.ringsPerChunk;
   const rings: RingData[] = [];
@@ -103,16 +165,21 @@ function generateChunk(chunkIndex: number, score: number): ChunkData {
   for (let i = 0; i < ringCount; i++) {
     const zFrac = (i + 0.5) / ringCount;
     const z = zStart - zFrac * CHUNK.SIZE;
+    
+    // スタート/初期チャンクではリングを中央寄り・正面向きに配置
+    const xRange = (isStartChunk || isEarlyChunk) ? CHUNK.RING_X_RANGE * 0.4 : CHUNK.RING_X_RANGE;
+    const rotationRange = (isStartChunk || isEarlyChunk) ? 0.15 : 0.6;
+    
     rings.push({
       id: `c${chunkIndex}_r${i}`,
       position: [
-        randRange(rng, -CHUNK.RING_X_RANGE, CHUNK.RING_X_RANGE),
-        randRange(rng, CHUNK.RING_Y_MIN, CHUNK.RING_Y_MAX),
+        randRange(rng, -xRange, xRange),
+        randRange(rng, CHUNK.RING_Y_MIN + 10, CHUNK.RING_Y_MAX - 10),
         z,
       ],
       rotation: [
-        randRange(rng, -0.2, 0.2),
-        randRange(rng, -0.6, 0.6),
+        randRange(rng, -0.1, 0.1),
+        (isStartChunk || isEarlyChunk) ? 0 : randRange(rng, -rotationRange, rotationRange),
         0,
       ],
     });
@@ -155,7 +222,12 @@ export function useChunkManager() {
 
         // 必要なチャンク範囲
         const minChunk = currentChunk - CHUNK.BEHIND_KEEP;
-        const maxChunk = currentChunk + CHUNK.AHEAD_COUNT;
+        const maxChunksLimit = useGameStore.getState().maxChunks;
+        let maxChunk = currentChunk + CHUNK.AHEAD_COUNT;
+        // リングチャレンジではチャンク数を制限
+        if (maxChunksLimit !== null) {
+          maxChunk = Math.min(maxChunk, maxChunksLimit - 1);
+        }
 
         // 範囲外チャンクを破棄
         for (const [idx] of chunks) {

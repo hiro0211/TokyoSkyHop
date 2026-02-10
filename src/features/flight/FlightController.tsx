@@ -8,6 +8,7 @@ import React, { useCallback, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { GameScene } from '../../components/world/GameScene';
 import { Joystick } from '../../components/ui/Joystick';
+import { BoostBar } from '../../components/ui/BoostBar';
 import { HudOverlay } from '../../components/ui/HudOverlay';
 import { useGameStore } from '../../stores/useGameStore';
 import type { JoystickInput } from '../../utils/types';
@@ -27,11 +28,24 @@ export function FlightController() {
   const reset = useGameStore((s) => s.reset);
   const startGame = useGameStore((s) => s.startGame);
   const returnToMenu = useGameStore((s) => s.returnToMenu);
+  const setManualBoost = useGameStore((s) => s.setManualBoost);
+  const cleared = useGameStore((s) => s.cleared);
+  const startRingChallenge = useGameStore((s) => s.startRingChallenge);
+  const selectedChallengeLevel = useGameStore((s) => s.selectedChallengeLevel);
+  const missionType = useGameStore((s) => s.missionType);
+  const passedRings = useGameStore((s) => s.passedRings);
+  const totalRings = useGameStore((s) => s.totalRings);
 
   const handleRetry = useCallback(() => {
+    const currentMission = useGameStore.getState().missionType;
+    const savedLevel = useGameStore.getState().selectedChallengeLevel;
     reset();
-    startGame('freeflight');
-  }, [reset, startGame]);
+    if (currentMission === 'ring' && savedLevel) {
+      startRingChallenge(savedLevel);
+    } else {
+      startGame('freeflight');
+    }
+  }, [reset, startGame, startRingChallenge]);
 
   const handleMenu = useCallback(() => {
     returnToMenu();
@@ -47,6 +61,10 @@ export function FlightController() {
   const handleJoystickInput = useCallback((input: JoystickInput) => {
     updateInputRef.current?.(input);
   }, []);
+
+  const handleBoostChange = useCallback((boost: number) => {
+    setManualBoost(boost);
+  }, [setManualBoost]);
 
   return (
     <View style={styles.container}>
@@ -77,11 +95,17 @@ export function FlightController() {
       {/* ゲームオーバー / リザルト画面 */}
       {status === 'result' && (
         <View style={styles.resultOverlay}>
-          <Text style={styles.resultTitle}>
-            {crashed ? 'GAME OVER' : 'RESULT'}
+          <Text style={[styles.resultTitle, cleared && { color: '#FFD700' }]}>
+            {crashed ? 'GAME OVER' : cleared ? 'CLEAR!' : 'RESULT'}
           </Text>
           {crashed && (
             <Text style={styles.crashedText}>CRASHED!</Text>
+          )}
+          {cleared && (
+            <Text style={styles.clearedText}>ALL RINGS PASSED!</Text>
+          )}
+          {cleared && (
+            <Text style={styles.ringProgress}>{passedRings.size}/{totalRings} RINGS</Text>
           )}
           <Text style={styles.resultScoreLabel}>FINAL SCORE</Text>
           <Text style={styles.resultScore}>{score.toLocaleString()}</Text>
@@ -103,6 +127,11 @@ export function FlightController() {
           {/* ジョイスティック（左下） */}
           <View style={styles.joystickArea}>
             <Joystick onInput={handleJoystickInput} size={130} />
+          </View>
+
+          {/* ブーストバー（ジョイスティックの右側） */}
+          <View style={styles.boostBarArea}>
+            <BoostBar onBoostChange={handleBoostChange} height={200} width={50} />
           </View>
 
           {/* ポーズボタン（右上） */}
@@ -132,6 +161,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 40,
     left: 30,
+  },
+  boostBarArea: {
+    position: 'absolute',
+    bottom: 40,
+    left: 180,
   },
   pauseBtn: {
     position: 'absolute',
@@ -209,6 +243,17 @@ const styles = StyleSheet.create({
     color: '#e74c3c',
     fontSize: 22,
     fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  clearedText: {
+    color: '#4CAF50',
+    fontSize: 22,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  ringProgress: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 16,
     marginBottom: 8,
   },
   resultScoreLabel: {

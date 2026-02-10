@@ -67,7 +67,7 @@ export function useCollisionDetection() {
         const b = buildings[i];
 
         // 機体がビルの高さ範囲外なら判定スキップ
-        if (_aircraftPos.y > b.height + 5 || _aircraftPos.y < 0) continue;
+        if (_aircraftPos.y > b.height + 5 || _aircraftPos.y < -3) continue;
 
         // XZ平面での距離（ビル中心からの距離）
         _diff.set(

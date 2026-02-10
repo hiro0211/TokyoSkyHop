@@ -4,9 +4,10 @@
  */
 
 import { create } from 'zustand';
-import type { GameStatus, MissionType } from '../utils/types';
+import type { GameStatus, MissionType, ChallengeDifficulty } from '../utils/types';
 import { GAME } from '../utils/constants';
-import { getDifficultyForScore } from '../utils/difficulty';
+import { getDifficultyForScore, getRingChallengeConfig } from '../utils/difficulty';
+import type { DifficultyParams } from '../utils/difficulty';
 
 interface GameState {
   /** 現在のゲーム状態 */
@@ -25,6 +26,12 @@ interface GameState {
   comboMultiplier: number;
   /** コンボタイマー（残り秒） */
   comboTimer: number;
+  /** スピードブーストレベル（10の倍数のコンボ達成回数） */
+  speedBoostLevel: number;
+  /** マニュアルブーストレベル（0.0 ~ 1.0） */
+  manualBoost: number;
+  /** 現在の速度 */
+  currentSpeed: number;
   /** 通過済みリングのIDセット（チャンクベースの文字列ID） */
   passedRings: Set<string>;
   /** リング総数 */
@@ -35,6 +42,16 @@ interface GameState {
   crashed: boolean;
   /** 現在の難易度ラベル */
   difficultyLabel: string;
+  /** スピードブースト達成フラグ（HUD表示用） */
+  speedBoostFlash: boolean;
+  /** リングチャレンジ用の固定難易度（nullの場合は動的難易度） */
+  fixedDifficulty: DifficultyParams | null;
+  /** チャンク生成上限（nullの場合は無限） */
+  maxChunks: number | null;
+  /** 全リング通過によるクリアフラグ */
+  cleared: boolean;
+  /** 選択中のチャレンジ難易度 */
+  selectedChallengeLevel: ChallengeDifficulty | null;
 
   startGame: (missionType: MissionType, timeLimit?: number) => void;
   pauseGame: () => void;
@@ -46,8 +63,13 @@ interface GameState {
   passRing: (ringId: string) => void;
   triggerNearMiss: () => void;
   clearNearMissFlash: () => void;
+  clearSpeedBoostFlash: () => void;
+  setManualBoost: (boost: number) => void;
+  setCurrentSpeed: (speed: number) => void;
   setCrashed: () => void;
   setTotalRings: (count: number) => void;
+  selectRingChallenge: () => void;
+  startRingChallenge: (level: ChallengeDifficulty) => void;
   reset: () => void;
 }
 
@@ -60,11 +82,21 @@ const initialState = {
   comboCount: 0,
   comboMultiplier: 1,
   comboTimer: 0,
+  speedBoostLevel: 0,
+  manualBoost: 0.5,
+  currentSpeed: 0,
   passedRings: new Set<string>(),
   totalRings: 0,
   nearMissFlash: false,
+  speedBoostFlash: false,
+  manualBoost: 0.5,
+  currentSpeed: 0,
   crashed: false,
   difficultyLabel: 'EASY',
+  fixedDifficulty: null as DifficultyParams | null,
+  maxChunks: null as number | null,
+  cleared: false,
+  selectedChallengeLevel: null as ChallengeDifficulty | null,
 };
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -81,8 +113,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       comboCount: 0,
       comboMultiplier: 1,
       comboTimer: 0,
+      speedBoostLevel: 0,
       passedRings: new Set<string>(),
       nearMissFlash: false,
+      speedBoostFlash: false,
       crashed: false,
       difficultyLabel: 'EASY',
     });
@@ -102,7 +136,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   endGame: () => set({ status: 'result' }),
 
-  returnToMenu: () => set({ ...initialState, passedRings: new Set<string>() }),
+  returnToMenu: () => set({ ...initialState, passedRings: new Set<string>(), fixedDifficulty: null, maxChunks: null, cleared: false, selectedChallengeLevel: null }),
 
   addScore: (points) =>
     set((state) => ({ score: state.score + points })),
@@ -128,7 +162,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (comboCount > 0 && comboTimer > 0) {
       const newComboTimer = comboTimer - delta;
       if (newComboTimer <= 0) {
-        // コンボリセット
+        // コンボリセット（スピードブーストは維持）
         set({ comboCount: 0, comboMultiplier: 1, comboTimer: 0 });
       } else {
         set({ comboTimer: newComboTimer });
@@ -137,7 +171,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   passRing: (ringId) => {
-    const { passedRings, comboCount, score } = get();
+    const { passedRings, comboCount, score, speedBoostLevel, fixedDifficulty, totalRings, missionType } = get();
     if (passedRings.has(ringId)) return;
 
     const newPassed = new Set(passedRings);
@@ -148,28 +182,48 @@ export const useGameStore = create<GameState>((set, get) => ({
     const points = GAME.RING_SCORE * newMultiplier;
     const newScore = score + points;
 
+    // 10の倍数のコンボを達成したらスピードブーストレベルを上げる
+    let newSpeedBoostLevel = speedBoostLevel;
+    let boostFlash = false;
+    if (newCombo % 10 === 0 && newCombo > 0) {
+      newSpeedBoostLevel = speedBoostLevel + 1;
+      boostFlash = true;
+    }
+
+    // リングチャレンジ勝利判定
+    const isVictory = missionType === 'ring' && totalRings > 0 && newPassed.size >= totalRings;
+
     set({
       passedRings: newPassed,
       comboCount: newCombo,
       comboMultiplier: newMultiplier,
       comboTimer: GAME.COMBO_TIMEOUT,
       score: newScore,
-      difficultyLabel: getDifficultyForScore(newScore).label,
+      speedBoostLevel: newSpeedBoostLevel,
+      speedBoostFlash: boostFlash,
+      difficultyLabel: fixedDifficulty ? fixedDifficulty.label : getDifficultyForScore(newScore).label,
+      ...(isVictory ? { cleared: true, status: 'result' as GameStatus } : {}),
     });
   },
 
   triggerNearMiss: () => {
-    const { score, comboMultiplier } = get();
+    const { score, comboMultiplier, fixedDifficulty } = get();
     const points = GAME.NEAR_MISS_SCORE * comboMultiplier;
     const newScore = score + points;
     set({
       score: newScore,
       nearMissFlash: true,
-      difficultyLabel: getDifficultyForScore(newScore).label,
+      difficultyLabel: fixedDifficulty ? fixedDifficulty.label : getDifficultyForScore(newScore).label,
     });
   },
 
   clearNearMissFlash: () => set({ nearMissFlash: false }),
+
+  clearSpeedBoostFlash: () => set({ speedBoostFlash: false }),
+
+  setManualBoost: (boost) => set({ manualBoost: boost }),
+
+  setCurrentSpeed: (speed) => set({ currentSpeed: speed }),
 
   setCrashed: () => {
     set({ crashed: true, status: 'result' });
@@ -177,5 +231,34 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setTotalRings: (count) => set({ totalRings: count }),
 
-  reset: () => set({ ...initialState, passedRings: new Set<string>() }),
+  selectRingChallenge: () => {
+    set({ status: 'difficulty_select' });
+  },
+
+  startRingChallenge: (level) => {
+    const config = getRingChallengeConfig(level);
+    set({
+      status: 'playing',
+      score: 0,
+      timeRemaining: 0,
+      hasTimeLimit: false,
+      missionType: 'ring',
+      comboCount: 0,
+      comboMultiplier: 1,
+      comboTimer: 0,
+      speedBoostLevel: 0,
+      passedRings: new Set<string>(),
+      totalRings: config.totalRings,
+      nearMissFlash: false,
+      speedBoostFlash: false,
+      crashed: false,
+      cleared: false,
+      fixedDifficulty: config.difficulty,
+      maxChunks: config.chunks,
+      difficultyLabel: config.difficulty.label,
+      selectedChallengeLevel: level,
+    });
+  },
+
+  reset: () => set({ ...initialState, passedRings: new Set<string>(), fixedDifficulty: null, maxChunks: null, cleared: false, selectedChallengeLevel: null }),
 }));

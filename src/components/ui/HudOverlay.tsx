@@ -26,6 +26,9 @@ export function HudOverlay() {
   const passedRings = useGameStore((s) => s.passedRings);
   const totalRings = useGameStore((s) => s.totalRings);
   const difficultyLabel = useGameStore((s) => s.difficultyLabel);
+  const speedBoostLevel = useGameStore((s) => s.speedBoostLevel);
+  const speedBoostFlash = useGameStore((s) => s.speedBoostFlash);
+  const currentSpeed = useGameStore((s) => s.currentSpeed);
 
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = Math.floor(timeRemaining % 60);
@@ -35,6 +38,7 @@ export function HudOverlay() {
   // コンボアニメーション
   const comboScale = useRef(new Animated.Value(1)).current;
   const nearMissOpacity = useRef(new Animated.Value(0)).current;
+  const speedBoostOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (comboCount > 0) {
@@ -57,6 +61,26 @@ export function HudOverlay() {
       }).start();
     }
   }, [nearMissFlash, nearMissOpacity]);
+
+  useEffect(() => {
+    if (speedBoostFlash) {
+      speedBoostOpacity.setValue(1);
+      Animated.sequence([
+        Animated.timing(speedBoostOpacity, {
+          toValue: 1,
+          duration: 100,
+          useNativeDriver: true,
+        }),
+        Animated.timing(speedBoostOpacity, {
+          toValue: 0,
+          duration: 1200,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        useGameStore.getState().clearSpeedBoostFlash();
+      });
+    }
+  }, [speedBoostFlash, speedBoostOpacity]);
 
   return (
     <View style={styles.container} pointerEvents="none">
@@ -117,6 +141,24 @@ export function HudOverlay() {
         </Animated.View>
       )}
 
+      {/* スピードブーストレベル表示（左下） */}
+      {speedBoostLevel > 0 && (
+        <View style={styles.speedBoostContainer}>
+          <Text style={styles.speedBoostLabel}>SPEED BOOST</Text>
+          <Text style={styles.speedBoostValue}>
+            {Array(speedBoostLevel).fill('⚡').join('')}
+          </Text>
+          <Text style={styles.speedBoostText}>LV.{speedBoostLevel}</Text>
+        </View>
+      )}
+
+      {/* 現在の速度表示（右下） */}
+      <View style={styles.speedContainer}>
+        <Text style={styles.speedLabel}>SPEED</Text>
+        <Text style={styles.speedValue}>{Math.round(currentSpeed)}</Text>
+        <Text style={styles.speedUnit}>km/h</Text>
+      </View>
+
       {/* ニアミスボーナス表示（中央） */}
       <Animated.View
         style={[
@@ -125,6 +167,17 @@ export function HudOverlay() {
         ]}
       >
         <Text style={styles.nearMissText}>NEAR MISS!</Text>
+      </Animated.View>
+
+      {/* スピードブースト達成表示（中央） */}
+      <Animated.View
+        style={[
+          styles.speedBoostAchievedContainer,
+          { opacity: speedBoostOpacity },
+        ]}
+      >
+        <Text style={styles.speedBoostAchievedText}>⚡ SPEED BOOST! ⚡</Text>
+        <Text style={styles.speedBoostAchievedSubtext}>10 COMBO ACHIEVED!</Text>
       </Animated.View>
     </View>
   );
@@ -223,5 +276,86 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.6)',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 3,
+  },
+  speedBoostContainer: {
+    position: 'absolute',
+    bottom: 140,
+    left: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#FFD700',
+  },
+  speedBoostLabel: {
+    color: 'rgba(255, 215, 0, 0.7)',
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 1,
+  },
+  speedBoostValue: {
+    color: '#FFD700',
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginVertical: 2,
+  },
+  speedBoostText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  speedBoostAchievedContainer: {
+    position: 'absolute',
+    top: 240,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  speedBoostAchievedText: {
+    color: '#FFD700',
+    fontSize: 28,
+    fontWeight: 'bold',
+    textShadowColor: 'rgba(0, 0, 0, 0.8)',
+    textShadowOffset: { width: 2, height: 2 },
+    textShadowRadius: 4,
+  },
+  speedBoostAchievedSubtext: {
+    color: '#FFA500',
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.6)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+  },
+  speedContainer: {
+    position: 'absolute',
+    bottom: 140,
+    right: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#00BFFF',
+    alignItems: 'center',
+  },
+  speedLabel: {
+    color: 'rgba(0, 191, 255, 0.7)',
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 1,
+  },
+  speedValue: {
+    color: '#00BFFF',
+    fontSize: 32,
+    fontWeight: 'bold',
+    marginVertical: 2,
+  },
+  speedUnit: {
+    color: 'rgba(255, 255, 255, 0.6)',
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -8,11 +8,13 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { useGameStore } from './src/stores/useGameStore';
 import { GameScreen } from './src/screens/GameScreen';
+import { DifficultySelectScreen } from './src/screens/DifficultySelectScreen';
 import type { MissionType } from './src/utils/types';
 
 /** メニュー画面 */
 function MenuScreen() {
   const startGame = useGameStore((s) => s.startGame);
+  const selectRingChallenge = useGameStore((s) => s.selectRingChallenge);
 
   const handleStart = useCallback(
     (type: MissionType) => {
@@ -37,7 +39,7 @@ function MenuScreen() {
 
         <TouchableOpacity
           style={menuStyles.button}
-          onPress={() => handleStart('ring')}
+          onPress={selectRingChallenge}
         >
           <Text style={menuStyles.buttonText}>Ring Challenge</Text>
           <Text style={menuStyles.buttonDesc}>リングをくぐってスコアを稼ごう</Text>
@@ -59,10 +61,35 @@ function MenuScreen() {
 function ResultScreen() {
   const score = useGameStore((s) => s.score);
   const returnToMenu = useGameStore((s) => s.returnToMenu);
+  const crashed = useGameStore((s) => s.crashed);
+  const cleared = useGameStore((s) => s.cleared);
+  const passedRings = useGameStore((s) => s.passedRings);
+  const totalRings = useGameStore((s) => s.totalRings);
+  const difficultyLabel = useGameStore((s) => s.difficultyLabel);
+
+  const titleText = cleared
+    ? 'CLEAR!'
+    : crashed
+      ? 'CRASHED!'
+      : 'Flight Complete!';
+
+  const titleColor = cleared
+    ? '#FFD700'
+    : crashed
+      ? '#e74c3c'
+      : '#ffffff';
 
   return (
     <View style={resultStyles.container}>
-      <Text style={resultStyles.title}>Flight Complete!</Text>
+      <Text style={[resultStyles.title, { color: titleColor }]}>{titleText}</Text>
+      {cleared && (
+        <>
+          <Text style={resultStyles.clearSubtitle}>{difficultyLabel} COMPLETE</Text>
+          <Text style={resultStyles.ringResult}>
+            {passedRings.size} / {totalRings} Rings
+          </Text>
+        </>
+      )}
       <Text style={resultStyles.scoreLabel}>SCORE</Text>
       <Text style={resultStyles.scoreValue}>{score.toLocaleString()}</Text>
       <TouchableOpacity style={resultStyles.button} onPress={returnToMenu}>
@@ -80,6 +107,7 @@ export default function App() {
     <View style={styles.container}>
       <StatusBar style="light" />
       {status === 'menu' && <MenuScreen />}
+      {status === 'difficulty_select' && <DifficultySelectScreen />}
       {(status === 'playing' || status === 'paused') && <GameScreen />}
       {status === 'result' && <ResultScreen />}
     </View>
@@ -149,6 +177,16 @@ const resultStyles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#ffffff',
     marginBottom: 30,
+  },
+  clearSubtitle: {
+    fontSize: 18,
+    color: '#ffffff',
+    marginBottom: 8,
+  },
+  ringResult: {
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.7)',
+    marginBottom: 16,
   },
   scoreLabel: {
     fontSize: 14,

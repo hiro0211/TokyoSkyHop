@@ -23,10 +23,13 @@ export interface Rotation {
 }
 
 /** ゲームの状態 */
-export type GameStatus = 'menu' | 'playing' | 'paused' | 'result';
+export type GameStatus = 'menu' | 'difficulty_select' | 'playing' | 'paused' | 'result';
 
 /** ミッションの種類 */
 export type MissionType = 'ring' | 'timeattack' | 'freeflight';
+
+/** リングチャレンジの選択可能な難易度 */
+export type ChallengeDifficulty = 'EASY' | 'NORMAL' | 'HARD' | 'INSANE';
 
 /** ミッション情報 */
 export interface Mission {

@@ -33,8 +33,8 @@ export const MAP_BOUNDS = {
   X_MIN: -500,
   X_MAX: 500,
   /** Y軸（高度）の最小/最大 */
-  Y_MIN: 10,
-  Y_MAX: 300,
+  Y_MIN: 5,
+  Y_MAX: 250,
 } as const;
 
 /** チャンク生成設定 */
@@ -46,21 +46,21 @@ export const CHUNK = {
   /** 機体後方に保持するチャンク数（超えたら破棄） */
   BEHIND_KEEP: 1,
   /** リングの最低高度 */
-  RING_Y_MIN: 35,
+  RING_Y_MIN: 30,
   /** リングの最大高度 */
-  RING_Y_MAX: 80,
+  RING_Y_MAX: 90,
   /** リングのX方向の散らばり範囲 */
-  RING_X_RANGE: 60,
+  RING_X_RANGE: 70,
   /** ビル配置X範囲（左側） */
-  BUILDING_X_LEFT_MIN: -80,
-  BUILDING_X_LEFT_MAX: -40,
+  BUILDING_X_LEFT_MIN: -100,
+  BUILDING_X_LEFT_MAX: -35,
   /** ビル配置X範囲（右側） */
-  BUILDING_X_RIGHT_MIN: 40,
-  BUILDING_X_RIGHT_MAX: 80,
+  BUILDING_X_RIGHT_MIN: 35,
+  BUILDING_X_RIGHT_MAX: 100,
   /** ビルの最低高さ */
-  BUILDING_HEIGHT_MIN: 40,
+  BUILDING_HEIGHT_MIN: 30,
   /** ビルの最大高さ */
-  BUILDING_HEIGHT_MAX: 120,
+  BUILDING_HEIGHT_MAX: 140,
   /** ビルの最小幅/奥行き */
   BUILDING_SIZE_MIN: 8,
   /** ビルの最大幅/奥行き */
@@ -76,7 +76,7 @@ export const GAME = {
   /** ニアミスボーナススコア */
   NEAR_MISS_SCORE: 50,
   /** コンボリセットまでの時間（秒） */
-  COMBO_TIMEOUT: 5.0,
+  COMBO_TIMEOUT: 10.0,
   /** 最大コンボ倍率 */
   MAX_COMBO_MULTIPLIER: 5,
 } as const;
@@ -109,9 +109,9 @@ export const RING = {
 /** ビル設定 */
 export const BUILDING = {
   /** ニアミス判定の距離 */
-  NEAR_MISS_DISTANCE: 8,
+  NEAR_MISS_DISTANCE: 10,
   /** 衝突判定の距離（ビル半径 + 機体半径） */
-  COLLISION_DISTANCE: 3,
+  COLLISION_DISTANCE: 2.5,
   /** ビルの配置データ [x, z, width, depth, height] */
   PLACEMENTS: [
     // 左側のビル群
